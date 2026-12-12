@@ -67,6 +67,7 @@ function layout({ title, description, ogImage, canonicalUrl, bodyHtml }) {
 <link rel="icon" type="image/png" href="/assets/favicon.png"/>
 <meta name="description" content="${description}" />
 <link rel="canonical" href="${canonicalUrl}" />
+<meta name="apple-itunes-app" content="app-id=6781044898, app-argument=${canonicalUrl}" />
 <meta property="og:title" content="${title}" />
 <meta property="og:description" content="${description}" />
 <meta property="og:type" content="website" />
@@ -216,31 +217,26 @@ Back to What's That Game
 </a>`;
 }
 
-// Deep-link into the app with a timed fallback to the store — shared by any
-// state that needs an "Open in App" CTA (the game page and the age gate).
-function openInAppButton({ schemeUrl, label }) {
-  return `<a href="${APP_STORE_URL}" id="open-in-app-btn" data-scheme-url="${schemeUrl}" target="_blank" rel="noopener" class="mt-2 w-full bg-primary text-on-primary font-body font-bold py-4 rounded-full tactile-border active-press transition-all flex items-center justify-center gap-2">
+// "Open in App" CTA, shared by the game page and the age gate. No custom
+// scheme: wtg:// shows Safari's "address is invalid" when the app isn't
+// installed. iOS links to the www host instead — a tap that crosses hosts is
+// handled as a universal link (opens the app if installed, else reloads this
+// page, which already has the store badges). Android uses an intent URL, which
+// falls back to Play. Desktop/ambiguous UAs get no button, only store badges.
+function openInAppButton({ gameId, userAgent, label }) {
+  const device = classifyDevice(userAgent);
+  const id = encodeURIComponent(gameId);
+  let href;
+  if (device === "ios") href = `https://www.whatsthatgame.co.uk/game/${id}`;
+  else if (device === "android")
+    href = `intent://game/${id}#Intent;scheme=wtg;package=com.maxswaine.whatsthatgame;S.browser_fallback_url=${encodeURIComponent(
+      PLAY_STORE_URL
+    )};end`;
+  else return "";
+  return `<a href="${escapeHtml(href)}" class="mt-2 w-full bg-primary text-on-primary font-body font-bold py-4 rounded-full tactile-border active-press transition-all flex items-center justify-center gap-2">
 ${label}
 <span class="material-symbols-outlined">arrow_forward</span>
-</a>
-<script>
-(function () {
-  var btn = document.getElementById('open-in-app-btn');
-  if (!btn) return;
-  btn.addEventListener('click', function (e) {
-    e.preventDefault();
-    var schemeUrl = btn.dataset.schemeUrl;
-    var fallbackUrl = btn.href;
-    var start = Date.now();
-    window.location.href = schemeUrl;
-    setTimeout(function () {
-      if (!document.hidden && Date.now() - start < 2000) {
-        window.location.href = fallbackUrl;
-      }
-    }, 1200);
-  });
-})();
-</script>`;
+</a>`;
 }
 
 function notFoundHtml(shareUrl) {
@@ -275,7 +271,8 @@ function ageRestrictedHtml(shareUrl, userAgent, gameId) {
       }) +
       `<div class="w-full mt-4 flex flex-col items-center gap-3">
 ${openInAppButton({
-  schemeUrl: `wtg://game/${encodeURIComponent(gameId)}`,
+  gameId,
+  userAgent,
   label: "Open in App",
 })}
 ${storeBadges(userAgent)}
@@ -346,7 +343,8 @@ ${
 }
 ${adultWarning}
 ${openInAppButton({
-  schemeUrl: `wtg://game/${encodeURIComponent(game.id)}`,
+  gameId: game.id,
+  userAgent,
   label: `Open in WTG`,
 })}
 ${storeBadges(userAgent)}
